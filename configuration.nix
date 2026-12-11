@@ -21,8 +21,6 @@
     };
   };
 
-  boot.kernelParams = ["module_blacklist=rtl8192ee"];
-
   networking.hostName = "nixos";
   networking.networkmanager.enable = true;
 
@@ -118,6 +116,7 @@
 
     # Build utilities
     git
+    gh
     wget
     curl
     unzip
@@ -163,32 +162,35 @@
   environment.pathsToLink = ["/share/zsh"];
   users.users.haadi.shell = pkgs.zsh;
 
-  # Drivers
-  # Allow unfree NVIDIA firmware and userspace libraries
+  # Drivers & Hardware (HP EliteBook 835 G8 - AMD Ryzen 5000 / Radeon iGPU)
   nixpkgs.config.allowUnfree = true;
+
+  hardware.cpu.amd.updateMicrocode = true;
+  boot.kernelParams = ["amd_pstate=active"];
+  boot.initrd.kernelModules = ["amdgpu"];
 
   # Enables OpenGL, Mesa/GLVND, and Vulkan loaders (64-bit + 32-bit for gaming/Wine)
   hardware.graphics = {
     enable = true;
     enable32Bit = true;
+    extraPackages = with pkgs; [
+      libva-vdpau-driver
+      libvdpau-va-gl
+    ];
   };
 
-  # Load the NVIDIA driver for Wayland (MangoWM) and XWayland
-  services.xserver.videoDrivers = ["nvidia"];
+  services.xserver.videoDrivers = ["amdgpu"];
 
-  hardware.nvidia = {
-    # Required for Wayland compositors like MangoWM
-    modesetting.enable = true;
+  # Laptop power management, Bluetooth & backlight control
+  services.power-profiles-daemon.enable = true;
+  services.upower.enable = true;
 
-    # GTX 1660 uses the Turing architecture, which supports NVIDIA's open kernel modules
-    open = true;
-
-    # Installs the nvidia-settings GUI utility
-    nvidiaSettings = true;
-
-    # Use the stable driver branch matched to your current kernel
-    package = config.boot.kernelPackages.nvidiaPackages.stable;
+  hardware.bluetooth = {
+    enable = true;
+    powerOnBoot = false;
   };
+
+  programs.light.enable = true;
 
   services.openssh.enable = true;
 
@@ -212,9 +214,9 @@
   # Disable unused background services & documentation caches
   documentation.enable = false;
   documentation.nixos.enable = false;
-  services.udisks2.enable = false; # Disable if you mount drives manually via CLI
-  services.fwupd.enable = false; # Disable background firmware update daemon
-  services.accounts-daemon.enable = false; # Only needed by GNOME/KDE login screens
+  services.udisks2.enable = false;
+  services.fwupd.enable = false;
+  services.accounts-daemon.enable = false;
 
   # Prevent Nix evaluation/builds from spiking RAM
   nix.settings = {
