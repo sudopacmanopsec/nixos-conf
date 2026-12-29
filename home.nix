@@ -18,11 +18,9 @@
 
   home.packages = with pkgs; [
     # Misc
-    foot
-    wezterm
-    fuzzel
+    playerctl
+    dunst
     waybar
-    mako
     wl-clipboard
     grim
     slurp
@@ -34,7 +32,6 @@
     steam
     discord
     fetch
-    pfetch
     fastfetch
     prismlauncher
     tmux
