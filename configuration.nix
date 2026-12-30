@@ -3,10 +3,32 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  nstvConfig = (pkgs.formats.json {}).generate "nix-search-tv-config.json" {
+    indexes = [
+      "nixpkgs"
+      "nixos"
+      "nur"
+    ];
+    update_interval = "168h";
+    enable_waiting_message = true;
+  };
+
+  ns = pkgs.writeShellApplication {
+    name = "ns";
+    runtimeInputs = with pkgs; [
+      fzf
+      nix-search-tv
+    ];
+    text = ''
+      export NIX_SEARCH_TV_CONFIG="${nstvConfig}"
+      ${builtins.readFile "${pkgs.nix-search-tv.src}/nixpkgs.sh"}
+    '';
+  };
+in {
   imports = [
     # Include the results of the hardware scan.
-    /etc/nixos/hardware-configuration.nix
+    ./hardware-configuration.nix
   ];
 
   boot.loader = {
@@ -28,8 +50,14 @@
 
   time.timeZone = "Europe/London";
 
-  security.sudo.enable = false;
+  services.xserver.xkb = {
+    layout = "gb";
+    variant = "";
+  };
 
+  console.useXkbConfig = true;
+
+  security.sudo.enable = false;
   security.doas = {
     enable = true;
     extraRules = [
@@ -37,9 +65,41 @@
         groups = ["wheel"];
         keepEnv = true;
         persist = true;
+        setEnv = [
+          "HOME=/root"
+          "XDG_CACHE_HOME=/root/.cache"
+        ];
       }
     ];
   };
+
+  programs.nix-ld.enable = true;
+  programs.nix-ld.libraries = with pkgs; [
+    gtk3
+    glib
+    libGL
+    libpulseaudio
+    alsa-lib
+    dbus
+    nss
+    nspr
+    fontconfig
+    freetype
+    libx11
+    libxcb
+    libxext
+    libxrender
+    libxt
+    libxrandr
+    libxcomposite
+    libxcursor
+    libxi
+    libxdamage
+    libxfixes
+    libxinerama
+    libxscrnsaver
+    libxshmfence
+  ];
 
   services.pipewire = {
     enable = true;
@@ -58,7 +118,7 @@
 
   users.users.haadi = {
     isNormalUser = true;
-    extraGroups = ["wheel"];
+    extraGroups = ["wheel" "libvirtd"];
     packages = with pkgs; [
       tree
     ];
@@ -73,16 +133,34 @@
     nerd-fonts.jetbrains-mono
   ];
 
+  # Enable libvirtd and Virtual Machine Manager
+  virtualisation.libvirtd.enable = true;
+  programs.virt-manager.enable = true;
+
   programs.gdk-pixbuf.modulePackages = [pkgs.librsvg];
 
   nix.settings.experimental-features = ["nix-command" "flakes"];
 
   environment.systemPackages = with pkgs; [
+    # Package finder
+    ns
+
     # Editor
     neovim
+    emacs-pgtk
+
+    # stuff
+    ripgrep
+    fd
+    man-db
+    playerctl
+
+    # terminals
+    alacritty
 
     # Nix
     nixd
+    nil
     nixfmt
     statix
     deadnix
@@ -104,6 +182,17 @@
     ninja
     pkg-config
 
+    # treesitter
+    tree-sitter
+    tree-sitter-grammars.tree-sitter-c
+    tree-sitter-grammars.tree-sitter-cpp
+    tree-sitter-grammars.tree-sitter-python
+    tree-sitter-grammars.tree-sitter-go
+    tree-sitter-grammars.tree-sitter-rust
+    tree-sitter-grammars.tree-sitter-json
+    tree-sitter-grammars.tree-sitter-bash
+    tree-sitter-grammars.tree-sitter-lua
+
     # LLVM toolchain
     llvmPackages.llvm
     llvmPackages.clang
@@ -117,6 +206,7 @@
 
     # Build utilities
     git
+    gh
     wget
     curl
     unzip
@@ -128,6 +218,21 @@
 
     # System stuff
     efibootmgr
+    brightnessctl
+
+    # Qemu
+    qemu_kvm
+    virt-viewer
+    spice
+    spice-gtk
+    spice-protocol
+    virtio-win
+    win-spice
+
+    # extra
+    ispell
+    hunspell
+    pandoc
 
     # Documentation
     man-pages
@@ -162,9 +267,18 @@
   environment.pathsToLink = ["/share/zsh"];
   users.users.haadi.shell = pkgs.zsh;
 
-  # Drivers
-  # Allow unfree NVIDIA firmware and userspace libraries
+  # Drivers & NUR
   nixpkgs.config.allowUnfree = true;
+
+  nixpkgs.overlays = [
+    (final: prev: {
+      nur = import (builtins.fetchTarball {
+        url = "https://github.com/nix-community/NUR/archive/main.tar.gz";
+      }) {
+        inherit pkgs;
+      };
+    })
+  ];
 
   # Enables OpenGL, Mesa/GLVND, and Vulkan loaders (64-bit + 32-bit for gaming/Wine)
   hardware.graphics = {
@@ -191,6 +305,14 @@
 
   services.openssh.enable = true;
 
+  documentation = {
+    enable = true;
+    man = {
+      enable = true;
+      generateCaches = true; # Required for `whatis` and `apropos`
+    };
+  };
+
   # Base
   # Strip default CLI bloat (nano, perl, rsync, strace, etc.)
   environment.defaultPackages = lib.mkForce [];
@@ -208,12 +330,9 @@
     RuntimeMaxUse = "20M";
   };
 
-  # Disable unused background services & documentation caches
-  documentation.enable = false;
-  documentation.nixos.enable = false;
-  services.udisks2.enable = false; # Disable if you mount drives manually via CLI
-  services.fwupd.enable = false; # Disable background firmware update daemon
-  services.accounts-daemon.enable = false; # Only needed by GNOME/KDE login screens
+  # Disable unused background services
+  services.fwupd.enable = false;
+  services.accounts-daemon.enable = false;
 
   # Prevent Nix evaluation/builds from spiking RAM
   nix.settings = {
