@@ -1,0 +1,36 @@
+#!/bin/sh
+
+while true; do
+    battery=""
+
+    for bat in /sys/class/power_supply/*; do
+        [ -r "$bat/type" ] || continue
+        [ "$(cat "$bat/type")" = "Battery" ] || continue
+        [ -r "$bat/capacity" ] || continue
+
+        capacity=$(cat "$bat/capacity")
+        state=$(cat "$bat/status" 2>/dev/null)
+
+        case "$state" in
+            Charging) battery="󰂄 $capacity%" ;;
+            *) battery="󰁹 $capacity%" ;;
+        esac
+
+        break
+    done
+
+    [ -n "$battery" ] || battery="󰚥 AC"
+
+    ram=$(awk '
+        /^MemTotal:/ { total = $2 }
+        /^MemAvailable:/ { available = $2 }
+        END {
+            used = total - available
+            printf "󰍛 %.1fG", used / 1048576
+        }
+    ' /proc/meminfo)
+
+    xsetroot -name "$battery  |  $ram"
+
+    sleep 5
+done

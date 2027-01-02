@@ -7,22 +7,30 @@
   home.homeDirectory = "/home/haadi";
   home.stateVersion = "26.11";
 
-  home.pointerCursor = {
-    enable = true;
-    gtk.enable = true;
-    x11.enable = true;
-    package = pkgs.bibata-cursors;
-    name = "Bibata-Modern-Classic";
-    size = 20;
-  };
-
   home.packages = with pkgs; [
+    # X11 utilities
+    xrandr
+    xset
+    xsetroot
+    xprop
+    xinput
+    xrdb
+    xev
+    xwininfo
+    xkill
+    xauth
+
+    # Desktop utilities
+    feh
+    arandr
+    maim
+    xclip
+    xsel
+
     # Misc
     foot
-    wezterm
-    fuzzel
     waybar
-    mako
+    dunst
     wl-clipboard
     grim
     slurp
@@ -34,10 +42,14 @@
     steam
     discord
     fetch
-    pfetch
     fastfetch
     prismlauncher
     tmux
+    gh
+    btop
+    pavucontrol
+    libnotify
+    i2p
 
     # Thunar
     thunar
@@ -91,12 +103,44 @@
     };
   };
 
+  # imports
+  home.file.".xinitrc".source = ./config/xinitrc;
+
+  home.file.".local/bin/status" = {
+    source = ./config/dwm/dwm-status;
+    executable = true;
+  };
+
+  home.pointerCursor = {
+    enable = true;
+    gtk.enable = true;
+    x11.enable = true;
+    package = pkgs.bibata-cursors;
+    name = "Bibata-Modern-Classic";
+    size = 20;
+  };
+
+  imports = [
+    ./modules/suckless.nix
+  ];
+
+  xresources.properties = {
+    "Xft.dpi" = 96;
+    "Xft.antialias" = 1;
+    "Xft.hinting" = 1;
+    "Xft.rgba" = "rgb";
+    "Xft.hintstyle" = "hintslight";
+  };
+
   gtk = {
     enable = true;
 
     theme = {
       name = "Colloid-Dark";
-      package = pkgs.colloid-gtk-theme;
+      package = pkgs.colloid-gtk-theme.override {
+        colorVariants = ["dark"];
+        tweaks = ["black"];
+      };
     };
 
     iconTheme = {

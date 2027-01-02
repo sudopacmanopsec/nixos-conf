@@ -3,10 +3,31 @@
   lib,
   pkgs,
   ...
-}: {
+}: let
+  nstvConfig = (pkgs.formats.json {}).generate "nix-search-tv-config.json" {
+    indexes = [
+      "nixpkgs"
+      "nixos"
+      "nur"
+    ];
+    update_interval = "168h";
+    enable_waiting_message = true;
+  };
+
+  ns = pkgs.writeShellApplication {
+    name = "ns";
+    runtimeInputs = with pkgs; [
+      fzf
+      nix-search-tv
+    ];
+    text = ''
+      export NIX_SEARCH_TV_CONFIG="${nstvConfig}"
+      ${builtins.readFile "${pkgs.nix-search-tv.src}/nixpkgs.sh"}
+    '';
+  };
+in {
   imports = [
-    # Include the results of the hardware scan.
-    /etc/nixos/hardware-configuration.nix
+    ./hardware-configuration.nix
   ];
 
   boot.loader = {
@@ -24,10 +45,28 @@
   networking.hostName = "nixos";
   networking.networkmanager.enable = true;
 
+  services.xserver.windowManager.dwm = {
+    enable = true;
+    package = pkgs.dwm.overrideAttrs {
+      src = ./config/dwm;
+    };
+  };
+
+  services.xserver = {
+    enable = true;
+    xkb.layout = "gb";
+    autoRepeatDelay = 200;
+    autoRepeatInterval = 35;
+    displayManager.startx.enable = true;
+  };
+
+  services.libinput.enable = true;
+
   time.timeZone = "Europe/London";
 
-  security.sudo.enable = false;
+  console.useXkbConfig = true;
 
+  security.sudo.enable = false;
   security.doas = {
     enable = true;
     extraRules = [
@@ -35,9 +74,41 @@
         groups = ["wheel"];
         keepEnv = true;
         persist = true;
+        setEnv = [
+          "HOME=/root"
+          "XDG_CACHE_HOME=/root/.cache"
+        ];
       }
     ];
   };
+
+  programs.nix-ld.enable = true;
+  programs.nix-ld.libraries = with pkgs; [
+    gtk3
+    glib
+    libGL
+    libpulseaudio
+    alsa-lib
+    dbus
+    nss
+    nspr
+    fontconfig
+    freetype
+    libx11
+    libxcb
+    libxext
+    libxrender
+    libxt
+    libxrandr
+    libxcomposite
+    libxcursor
+    libxi
+    libxdamage
+    libxfixes
+    libxinerama
+    libxscrnsaver
+    libxshmfence
+  ];
 
   services.pipewire = {
     enable = true;
@@ -56,7 +127,7 @@
 
   users.users.haadi = {
     isNormalUser = true;
-    extraGroups = ["wheel"];
+    extraGroups = ["wheel" "libvirtd"];
     packages = with pkgs; [
       tree
     ];
@@ -71,13 +142,44 @@
     nerd-fonts.jetbrains-mono
   ];
 
+  # Enable libvirtd and Virtual Machine Manager
+  virtualisation.libvirtd.enable = true;
+  programs.virt-manager.enable = true;
+
   programs.gdk-pixbuf.modulePackages = [pkgs.librsvg];
 
   nix.settings.experimental-features = ["nix-command" "flakes"];
 
   environment.systemPackages = with pkgs; [
+    # Package finder
+    ns
+
+    # compiling
+    samurai
+    muon
+
+    # xorg
+    pkg-config
+    libX11
+    libXinerama
+    libXft
+    freetype
+    fontconfig
+    libXinerama
+    xinit
+
     # Editor
     neovim
+    emacs-pgtk
+
+    # stuff
+    ripgrep
+    fd
+    man-db
+    playerctl
+
+    # terminals
+    alacritty
 
     # Nix
     nixd
@@ -102,6 +204,17 @@
     cmake
     ninja
     pkg-config
+
+    # treesitter
+    tree-sitter
+    tree-sitter-grammars.tree-sitter-c
+    tree-sitter-grammars.tree-sitter-cpp
+    tree-sitter-grammars.tree-sitter-python
+    tree-sitter-grammars.tree-sitter-go
+    tree-sitter-grammars.tree-sitter-rust
+    tree-sitter-grammars.tree-sitter-json
+    tree-sitter-grammars.tree-sitter-bash
+    tree-sitter-grammars.tree-sitter-lua
 
     # LLVM toolchain
     llvmPackages.llvm
@@ -128,6 +241,21 @@
 
     # System stuff
     efibootmgr
+    brightnessctl
+
+    # Qemu
+    qemu_kvm
+    virt-viewer
+    spice
+    spice-gtk
+    spice-protocol
+    virtio-win
+    win-spice
+
+    # extra
+    ispell
+    hunspell
+    pandoc
 
     # Documentation
     man-pages
@@ -165,6 +293,17 @@
   # Drivers & Hardware (HP EliteBook 835 G8 - AMD Ryzen 5000 / Radeon iGPU)
   nixpkgs.config.allowUnfree = true;
 
+  nixpkgs.overlays = [
+    (final: prev: {
+      nur =
+        import (builtins.fetchTarball {
+          url = "https://github.com/nix-community/NUR/archive/main.tar.gz";
+        }) {
+          inherit pkgs;
+        };
+    })
+  ];
+
   hardware.cpu.amd.updateMicrocode = true;
   boot.kernelParams = ["amd_pstate=active"];
   boot.initrd.kernelModules = ["amdgpu"];
@@ -179,20 +318,25 @@
     ];
   };
 
+  # Keep touchpad enabled with tap-to-click
+  # Ignore touchscreen input only (leaves touchpad active)
+  services.udev.extraRules = ''
+    ENV{ID_INPUT_TOUCHSCREEN}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+  '';
+
   services.xserver.videoDrivers = ["amdgpu"];
 
   # Laptop power management, Bluetooth & backlight control
   services.power-profiles-daemon.enable = true;
   services.upower.enable = true;
 
-  hardware.bluetooth = {
+  documentation = {
     enable = true;
-    powerOnBoot = false;
+    man = {
+      enable = true;
+      generateCaches = true; # Required for `whatis` and `apropos`
+    };
   };
-
-  programs.light.enable = true;
-
-  services.openssh.enable = true;
 
   # Base
   # Strip default CLI bloat (nano, perl, rsync, strace, etc.)
@@ -212,9 +356,6 @@
   };
 
   # Disable unused background services & documentation caches
-  documentation.enable = false;
-  documentation.nixos.enable = false;
-  services.udisks2.enable = false;
   services.fwupd.enable = false;
   services.accounts-daemon.enable = false;
 
